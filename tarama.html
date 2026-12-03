@@ -55,7 +55,6 @@
         .btn-stop { background-color: #dc3545; color: white; }
         .btn-download { background-color: #28a745; color: white; }
         
-        /* İlerleme Çubuğu */
         .progress-container {
             width: 100%;
             background-color: #2a2a2a;
@@ -81,7 +80,6 @@
             text-shadow: 1px 1px 2px #000;
         }
 
-        /* Ana Düzen: Sol Oynatıcı, Sağ Liste */
         .main-layout {
             display: grid;
             grid-template-columns: 1.3fr 1fr;
@@ -94,7 +92,6 @@
             body { height: auto; }
         }
 
-        /* Sol Oynatıcı Alanı */
         .player-panel {
             background-color: #1c1c1c;
             border: 1px solid #333;
@@ -136,7 +133,6 @@
             font-size: 0.85rem;
         }
 
-        /* Sağ Aktif Kanal Listesi */
         .list-panel {
             background-color: #1c1c1c;
             border: 1px solid #333;
@@ -234,7 +230,6 @@
 </header>
 
 <div class="main-layout">
-    <!-- Sol Oynatıcı -->
     <div class="player-panel">
         <div class="now-playing" id="nowPlaying">Oynatmak için sağdaki listeden bir kanal seçin</div>
         <div class="video-box">
@@ -246,7 +241,6 @@
         </div>
     </div>
 
-    <!-- Sağ Liste -->
     <div class="list-panel">
         <div class="list-header">
             <span>Çalışan (Aktif) Kanallar</span>
@@ -279,42 +273,56 @@
     const nowPlaying = document.getElementById('nowPlaying');
     const currentUrlInput = document.getElementById('currentUrlInput');
 
-    // Tek bir kanalı arka planda test eden fonksiyon
-    async function checkChannel(id) {
-        const url = `${BASE_URL}${id}/index.m3u8`;
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 3500); // 3.5 saniye zaman aşımı
+    // HLS.js motoru ile kanalı test eden fonksiyon
+    function checkChannelWithHls(id) {
+        return new Promise((resolve) => {
+            const url = `${BASE_URL}${id}/index.m3u8`;
+            
+            if (!Hls.isSupported()) {
+                resolve(false);
+                return;
+            }
 
-        try {
-            const response = await fetch(url, { signal: controller.signal });
-            clearTimeout(timeoutId);
-            if (!response.ok) return false;
+            const testHls = new Hls({
+                manifestLoadingMaxRetry: 0,
+                manifestLoadingTimeOut: 3000,
+                levelLoadingMaxRetry: 0
+            });
 
-            const text = await response.text();
-            // Geçerli bir M3U8 içeriği (#EXTM3U etiketi) içeriyorsa aktiftir
-            return text.includes('#EXTM3U');
-        } catch (error) {
-            clearTimeout(timeoutId);
-            return false;
-        }
+            let resolved = false;
+            const finish = (result) => {
+                if (resolved) return;
+                resolved = true;
+                clearTimeout(timer);
+                testHls.destroy();
+                resolve(result);
+            };
+
+            const timer = setTimeout(() => {
+                finish(false);
+            }, 3500);
+
+            testHls.on(Hls.Events.MANIFEST_PARSED, () => {
+                finish(true);
+            });
+
+            testHls.on(Hls.Events.ERROR, (event, data) => {
+                if (data.fatal) {
+                    finish(false);
+                }
+            });
+
+            testHls.loadSource(url);
+        });
     }
 
-    // Taramayı başlat
     async function startScan() {
         if (isScanning) return;
         isScanning = true;
         startBtn.disabled = true;
         stopBtn.disabled = false;
 
-        // Eğer tarama bittiyse baştan başlat
         if (currentIndex > END_ID) {
             currentIndex = START_ID;
             activeChannels = [];
             channelList.innerHTML = '';
-            updateCount();
-        }
-
-        // Sunucuyu yormamak için 3'erli paketler halinde tara
-        const CONCURRENCY = 3;
-
-        while (isScanning && currentIndex <= END_ID) {
