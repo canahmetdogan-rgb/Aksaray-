@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aktif M3U8 Kanal Tarayıcı & Oynatıcı</title>
+    <script src="https://jsdelivr.net"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        body {
+            background-color: #121212;
+            color: #e0e0e0;
+            padding: 15px;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        header {
+            background-color: #1c1c1c;
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #333;
+            margin-bottom: 15px;
+        }
+        .top-controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 12px;
+        }
+        .btn-group {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        button {
+            padding: 8px 14px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 0.85rem;
+            transition: opacity 0.2s;
+        }
+        button:hover { opacity: 0.85; }
+        button:disabled { opacity: 0.4; cursor: not-allowed; }
+        .btn-start { background-color: #007bff; color: white; }
+        .btn-stop { background-color: #dc3545; color: white; }
+        .btn-download { background-color: #28a745; color: white; }
+        
+        /* İlerleme Çubuğu */
+        .progress-container {
+            width: 100%;
+            background-color: #2a2a2a;
+            height: 18px;
+            border-radius: 9px;
+            overflow: hidden;
+            position: relative;
+        }
+        .progress-bar {
+            height: 100%;
+            width: 0%;
+            background-color: #007bff;
+            transition: width 0.2s;
+        }
+        .progress-text {
+            position: absolute;
+            width: 100%;
+            text-align: center;
+            top: 0;
+            font-size: 0.75rem;
+            line-height: 18px;
+            color: #fff;
+            text-shadow: 1px 1px 2px #000;
+        }
+
+        /* Ana Düzen: Sol Oynatıcı, Sağ Liste */
+        .main-layout {
+            display: grid;
+            grid-template-columns: 1.3fr 1fr;
+            gap: 15px;
+            flex: 1;
+            min-height: 0;
+        }
+        @media (max-width: 900px) {
+            .main-layout { grid-template-columns: 1fr; height: auto; }
+            body { height: auto; }
+        }
+
+        /* Sol Oynatıcı Alanı */
+        .player-panel {
+            background-color: #1c1c1c;
+            border: 1px solid #333;
+            border-radius: 8px;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .video-box {
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            background-color: #000;
+            border-radius: 6px;
+            overflow: hidden;
+        }
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+        .now-playing {
+            font-size: 1rem;
+            font-weight: bold;
+            color: #4da6ff;
+        }
+        .active-url-box {
+            display: flex;
+            gap: 8px;
+        }
+        .active-url-box input {
+            flex: 1;
+            background-color: #111;
+            border: 1px solid #333;
+            color: #75b798;
+            padding: 8px;
+            border-radius: 5px;
+            font-family: monospace;
+            font-size: 0.85rem;
+        }
+
+        /* Sağ Aktif Kanal Listesi */
+        .list-panel {
+            background-color: #1c1c1c;
+            border: 1px solid #333;
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .list-header {
+            padding: 12px 15px;
+            background-color: #252525;
+            border-bottom: 1px solid #333;
+            font-weight: bold;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .badge-count {
+            background-color: #28a745;
+            color: white;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 0.8rem;
+        }
+        .channel-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .channel-item {
+            background-color: #242424;
+            border: 1px solid #333;
+            border-radius: 6px;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            transition: border-color 0.2s;
+        }
+        .channel-item:hover {
+            border-color: #007bff;
+        }
+        .channel-item.playing {
+            border-color: #28a745;
+            background-color: #1b2e21;
+        }
+        .item-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .item-title {
+            font-weight: bold;
+            font-size: 0.9rem;
+            color: #fff;
+        }
+        .item-actions {
+            display: flex;
+            gap: 6px;
+        }
+        .btn-sm {
+            padding: 4px 10px;
+            font-size: 0.78rem;
+        }
+        .item-url {
+            font-family: monospace;
+            font-size: 0.78rem;
+            color: #aaa;
+            word-break: break-all;
+            user-select: all;
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="top-controls">
+        <div>
+            <h2 style="font-size: 1.15rem;">Aktif M3U8 Kanal Tarayıcı (6700 - 7100)</h2>
+            <span id="statusText" style="font-size: 0.8rem; color: #aaa;">Taramaya hazır.</span>
+        </div>
+        <div class="btn-group">
+            <button id="startBtn" class="btn-start" onclick="startScan()">Taramayı Başlat</button>
+            <button id="stopBtn" class="btn-stop" onclick="stopScan()" disabled>Durdur</button>
+            <button id="downloadBtn" class="btn-download" onclick="downloadM3U()" disabled>Aktif Listeyi (.m3u) İndir</button>
+        </div>
+    </div>
+    <div class="progress-container">
+        <div class="progress-bar" id="progressBar"></div>
+        <div class="progress-text" id="progressText">0 / 401 (0%)</div>
+    </div>
+</header>
+
+<div class="main-layout">
+    <!-- Sol Oynatıcı -->
+    <div class="player-panel">
+        <div class="now-playing" id="nowPlaying">Oynatmak için sağdaki listeden bir kanal seçin</div>
+        <div class="video-box">
+            <video id="videoPlayer" controls autoplay playsinline></video>
+        </div>
+        <div class="active-url-box">
+            <input type="text" id="currentUrlInput" readonly placeholder="Seçili kanalın URL adresi burada görünecek...">
+            <button class="btn-start" onclick="copyMainUrl()">URL Kopyala</button>
+        </div>
+    </div>
+
+    <!-- Sağ Liste -->
+    <div class="list-panel">
+        <div class="list-header">
+            <span>Çalışan (Aktif) Kanallar</span>
+            <span class="badge-count" id="activeCount">0 Aktif</span>
+        </div>
+        <div class="channel-list" id="channelList"></div>
+    </div>
+</div>
+
+<script>
+    const START_ID = 6700;
+    const END_ID = 7100;
+    const BASE_URL = "http://siauliairsavlt.pw";
+    const TOTAL = END_ID - START_ID + 1;
+
+    let isScanning = false;
+    let currentIndex = START_ID;
+    let activeChannels = [];
+    let mainHls = null;
+
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const progressBar = document.getElementById('progressBar');
+    const progressText = document.getElementById('progressText');
+    const statusText = document.getElementById('statusText');
+    const channelList = document.getElementById('channelList');
+    const activeCount = document.getElementById('activeCount');
+    const videoPlayer = document.getElementById('videoPlayer');
+    const nowPlaying = document.getElementById('nowPlaying');
+    const currentUrlInput = document.getElementById('currentUrlInput');
+
+    // Tek bir kanalı arka planda test eden fonksiyon
+    async function checkChannel(id) {
+        const url = `${BASE_URL}${id}/index.m3u8`;
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 3500); // 3.5 saniye zaman aşımı
+
+        try {
+            const response = await fetch(url, { signal: controller.signal });
+            clearTimeout(timeoutId);
+            if (!response.ok) return false;
+
+            const text = await response.text();
+            // Geçerli bir M3U8 içeriği (#EXTM3U etiketi) içeriyorsa aktiftir
+            return text.includes('#EXTM3U');
+        } catch (error) {
+            clearTimeout(timeoutId);
+            return false;
+        }
+    }
+
+    // Taramayı başlat
+    async function startScan() {
+        if (isScanning) return;
+        isScanning = true;
+        startBtn.disabled = true;
+        stopBtn.disabled = false;
+
+        // Eğer tarama bittiyse baştan başlat
+        if (currentIndex > END_ID) {
+            currentIndex = START_ID;
+            activeChannels = [];
+            channelList.innerHTML = '';
+            updateCount();
+        }
+
+        // Sunucuyu yormamak için 3'erli paketler halinde tara
+        const CONCURRENCY = 3;
+
+        while (isScanning && currentIndex <= END_ID) {
